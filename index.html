@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DZ Portfolio Manager — Gestion de portefeuille d'EA Darwinex Zero</title>
+<meta name="description" content="Gestion de portefeuille de sets d'EA MT5 pour Darwinex Zero : suivi du compte réel, backtests, Monte Carlo, comparaison réel vs backtest.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📈</text></svg>">
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- ======================= SIDEBAR ======================= -->
+  <aside class="sidebar" id="sidebar">
+    <div class="brand">
+      <div class="brand-logo">DZ</div>
+      <div class="brand-text">
+        <span class="brand-name">Portfolio&nbsp;Manager</span>
+        <span class="brand-sub">Darwinex Zero · MT5</span>
+      </div>
+    </div>
+
+    <nav class="nav">
+      <button class="nav-item active" data-view="dashboard">
+        <span class="nav-ico">◧</span> Dashboard
+      </button>
+      <button class="nav-item" data-view="live">
+        <span class="nav-ico">⬤</span> Compte Réel
+        <span class="nav-badge" id="nav-live-badge" hidden></span>
+      </button>
+      <button class="nav-item" data-view="backtests">
+        <span class="nav-ico">▤</span> Backtests
+        <span class="nav-badge" id="nav-bt-badge" hidden></span>
+      </button>
+      <button class="nav-item" data-view="portfolio">
+        <span class="nav-ico">◔</span> Portfolio
+      </button>
+      <button class="nav-item" data-view="compare">
+        <span class="nav-ico">⇄</span> Réel vs Backtest
+      </button>
+      <button class="nav-item" data-view="settings">
+        <span class="nav-ico">⚙</span> Paramètres
+      </button>
+    </nav>
+
+    <div class="sidebar-risk">
+      <label>Risque / trade</label>
+      <div class="risk-control">
+        <input type="range" id="global-risk-slider" min="0.25" max="3" step="0.25" value="1">
+        <span class="risk-value" id="global-risk-value">1.00%</span>
+      </div>
+      <p class="risk-note">Backtests de référence à 1% — les stats sont recalculées selon ce risque.</p>
+    </div>
+
+    <div class="sidebar-footer">
+      <span id="storage-info"></span>
+      <span>v1.0 · local &amp; privé</span>
+    </div>
+  </aside>
+
+  <!-- ======================= MAIN ======================= -->
+  <main class="main">
+    <header class="topbar">
+      <button class="burger" id="burger" aria-label="Menu">☰</button>
+      <h1 id="view-title">Dashboard</h1>
+      <div class="topbar-right">
+        <span class="live-dot-wrap" id="live-status">
+          <span class="live-dot off"></span><span id="live-status-text">Live non connecté</span>
+        </span>
+        <button class="btn btn-ghost" id="btn-refresh-live" title="Rafraîchir les données live">⟳ Actualiser</button>
+      </div>
+    </header>
+
+    <!-- ===== DASHBOARD ===== -->
+    <section class="view active" id="view-dashboard">
+      <div id="dash-alerts"></div>
+      <div class="grid kpi-grid" id="dash-kpis"></div>
+      <div class="grid grid-2">
+        <div class="card">
+          <div class="card-head"><h3>Équity du compte réel</h3><span class="card-hint" id="dash-eq-hint"></span></div>
+          <div class="chart-box"><canvas id="dash-equity-chart"></canvas></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Statut Darwinex Zero</h3></div>
+          <div id="dash-darwinex"></div>
+        </div>
+      </div>
+      <div class="grid grid-2">
+        <div class="card">
+          <div class="card-head"><h3>Performance par EA (réel)</h3></div>
+          <div id="dash-ea-perf"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Portefeuille de backtests</h3><span class="card-hint" id="dash-bt-hint"></span></div>
+          <div id="dash-bt-summary"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== LIVE ===== -->
+    <section class="view" id="view-live">
+      <div class="card import-card">
+        <div class="card-head"><h3>Source des données MT5</h3><span class="card-hint">Fichier JSON exporté par l'EA reporter sur ton VPS</span></div>
+        <div class="import-row">
+          <label class="btn btn-primary file-btn">
+            📄 Importer le fichier JSON
+            <input type="file" id="live-file-input" accept=".json,application/json" hidden>
+          </label>
+          <span class="or-sep">ou</span>
+          <div class="url-group">
+            <input type="text" id="live-url-input" placeholder="https://mon-vps.com/darwinex_report.json">
+            <button class="btn btn-ghost" id="live-url-btn">Connecter</button>
+          </div>
+          <label class="auto-refresh">
+            <input type="checkbox" id="live-autorefresh"> Auto-refresh
+            <select id="live-refresh-interval">
+              <option value="30">30s</option>
+              <option value="60" selected>1 min</option>
+              <option value="300">5 min</option>
+              <option value="900">15 min</option>
+            </select>
+          </label>
+        </div>
+        <p class="muted small" id="live-source-info"></p>
+      </div>
+
+      <div id="live-empty" class="empty-state">
+        <div class="empty-ico">🛰️</div>
+        <h3>Aucune donnée live</h3>
+        <p>Importe le fichier JSON généré par l'EA <strong>DZ Json Reporter</strong> (fourni dans <code>tools/</code>),
+        ou connecte l'URL de ton VPS. Le format attendu est documenté dans l'onglet Paramètres.</p>
+        <button class="btn btn-ghost" id="live-demo-btn">Charger des données de démonstration</button>
+      </div>
+
+      <div id="live-content" hidden>
+        <div class="grid kpi-grid" id="live-kpis"></div>
+        <div class="grid grid-2">
+          <div class="card">
+            <div class="card-head"><h3>Courbe de balance / equity</h3></div>
+            <div class="chart-box"><canvas id="live-equity-chart"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Drawdown</h3></div>
+            <div class="chart-box"><canvas id="live-dd-chart"></canvas></div>
+          </div>
+        </div>
+        <div class="grid grid-2">
+          <div class="card">
+            <div class="card-head"><h3>P&amp;L mensuel</h3></div>
+            <div class="chart-box"><canvas id="live-monthly-chart"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Répartition par EA <span class="muted small">(magic number)</span></h3></div>
+            <div id="live-ea-table"></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3>Positions ouvertes</h3>
+          </div>
+          <div id="live-open-table"></div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3>Historique des trades</h3>
+            <div class="card-actions">
+              <select id="live-filter-magic"><option value="">Tous les EA</option></select>
+            </div>
+          </div>
+          <div id="live-trades-table"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== BACKTESTS ===== -->
+    <section class="view" id="view-backtests">
+      <div class="card import-card">
+        <div class="card-head"><h3>Importer des backtests</h3>
+          <span class="card-hint">Rapports HTML MT4/MT5 · trade list CSV QuantAnalyzer · PDF QuantAnalyzer</span>
+        </div>
+        <div class="dropzone" id="bt-dropzone">
+          <input type="file" id="bt-file-input" multiple accept=".html,.htm,.pdf,.csv" hidden>
+          <div class="dz-inner">
+            <div class="dz-ico">⇪</div>
+            <p><strong>Glisse tes fichiers ici</strong> ou <span class="link">clique pour parcourir</span></p>
+            <p class="muted small">Backtests réalisés à 1% de risque par trade — jusqu'à 30 fichiers à la fois</p>
+          </div>
+        </div>
+        <div id="bt-import-log"></div>
+      </div>
+
+      <div id="bt-empty" class="empty-state">
+        <div class="empty-ico">📊</div>
+        <h3>Aucun backtest importé</h3>
+        <p>Importe les rapports de tes sets d'EA pour construire ton portefeuille de référence.</p>
+      </div>
+
+      <div id="bt-content" hidden>
+        <div class="card">
+          <div class="card-head">
+            <h3>Stratégies importées <span class="pill" id="bt-count"></span></h3>
+            <span class="card-hint">Clique sur une ligne pour le détail · coche pour inclure au portfolio</span>
+          </div>
+          <div id="bt-list"></div>
+        </div>
+        <div class="card" id="bt-detail-card" hidden>
+          <div class="card-head">
+            <h3 id="bt-detail-title">Détail</h3>
+            <div class="card-actions">
+              <button class="btn btn-ghost small" id="bt-detail-rename">✎ Renommer</button>
+              <button class="btn btn-danger small" id="bt-detail-delete">🗑 Supprimer</button>
+            </div>
+          </div>
+          <div id="bt-detail-body"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== PORTFOLIO ===== -->
+    <section class="view" id="view-portfolio">
+      <div id="pf-empty" class="empty-state">
+        <div class="empty-ico">◔</div>
+        <h3>Portfolio vide</h3>
+        <p>Importe au moins un backtest avec liste de trades (HTML ou CSV) dans l'onglet Backtests.</p>
+      </div>
+      <div id="pf-content" hidden>
+        <div class="card slim">
+          <div class="pf-bar">
+            <span>Portfolio composé de <strong id="pf-nstrats"></strong> stratégies au risque de <strong id="pf-risk-label"></strong> par trade</span>
+            <span class="muted small" id="pf-range"></span>
+          </div>
+        </div>
+        <div class="grid kpi-grid" id="pf-kpis"></div>
+        <div class="grid grid-2">
+          <div class="card">
+            <div class="card-head"><h3>Équity combinée du portefeuille</h3></div>
+            <div class="chart-box tall"><canvas id="pf-equity-chart"></canvas></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Drawdown du portefeuille</h3></div>
+            <div class="chart-box tall"><canvas id="pf-dd-chart"></canvas></div>
+          </div>
+        </div>
+        <div class="grid grid-2">
+          <div class="card">
+            <div class="card-head"><h3>Rendements mensuels</h3></div>
+            <div id="pf-monthly-table" class="scroll-x"></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Corrélation entre stratégies</h3><span class="card-hint">retours mensuels</span></div>
+            <div id="pf-corr-matrix" class="scroll-x"></div>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head">
+            <h3>Monte Carlo du portefeuille</h3>
+            <div class="card-actions">
+              <select id="pf-mc-n">
+                <option value="500">500 tirages</option>
+                <option value="1000" selected>1 000 tirages</option>
+                <option value="3000">3 000 tirages</option>
+              </select>
+              <button class="btn btn-primary small" id="pf-mc-run">▶ Lancer</button>
+            </div>
+          </div>
+          <div id="pf-mc-results" class="muted small">Mélange l'ordre des trades pour estimer la distribution des drawdowns et des rendements possibles.</div>
+          <div class="chart-box tall" id="pf-mc-chart-box" hidden><canvas id="pf-mc-chart"></canvas></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== COMPARE ===== -->
+    <section class="view" id="view-compare">
+      <div id="cmp-empty" class="empty-state">
+        <div class="empty-ico">⇄</div>
+        <h3>Comparaison indisponible</h3>
+        <p id="cmp-empty-reason">Il faut à la fois des données du compte réel et un portfolio de backtests.</p>
+      </div>
+      <div id="cmp-content" hidden>
+        <div class="card">
+          <div class="card-head">
+            <h3>Trajectoire réelle vs attendue (backtests)</h3>
+            <span class="card-hint">Cône Monte Carlo mensuel du portefeuille backtest au risque sélectionné</span>
+          </div>
+          <div class="chart-box tall"><canvas id="cmp-chart"></canvas></div>
+          <div id="cmp-verdict"></div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Métriques : réel vs backtest</h3></div>
+          <div id="cmp-table"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== SETTINGS ===== -->
+    <section class="view" id="view-settings">
+      <div class="grid grid-2">
+        <div class="card">
+          <div class="card-head"><h3>Compte &amp; risque</h3></div>
+          <div class="form">
+            <label>Capital de référence (€/$)
+              <input type="number" id="set-capital" min="100" step="100">
+            </label>
+            <label>Risque par trade par défaut (%)
+              <input type="number" id="set-risk" min="0.1" max="10" step="0.05">
+            </label>
+            <label>Date de départ du suivi réel
+              <input type="date" id="set-start-date">
+            </label>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-head"><h3>Objectifs Darwinex Zero</h3></div>
+          <div class="form">
+            <label>Perte max autorisée / drawdown (%)
+              <input type="number" id="set-dz-maxdd" min="1" max="50" step="0.5">
+            </label>
+            <label>Objectif de rendement mensuel (%)
+              <input type="number" id="set-dz-target" min="0" max="50" step="0.1">
+            </label>
+            <label>Frais mensuel de l'abonnement (€/$)
+              <input type="number" id="set-dz-fee" min="0" step="1">
+            </label>
+          </div>
+          <p class="muted small">Ces seuils alimentent les jauges et alertes du Dashboard.</p>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Format du fichier JSON live</h3></div>
+        <div class="doc-block">
+          <p>L'EA <strong>DZ Json Reporter</strong> (dossier <code>tools/</code> du projet) écrit ce fichier sur le VPS.
+          L'app accepte aussi tout JSON respectant cette structure minimale :</p>
+          <pre id="json-doc"></pre>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head"><h3>Données</h3></div>
+        <div class="btn-row">
+          <button class="btn btn-ghost" id="set-export">⇩ Exporter la sauvegarde (JSON)</button>
+          <label class="btn btn-ghost file-btn">⇧ Restaurer une sauvegarde
+            <input type="file" id="set-import" accept=".json" hidden>
+          </label>
+          <button class="btn btn-danger" id="set-reset">🗑 Tout réinitialiser</button>
+        </div>
+        <p class="muted small">Toutes les données restent dans ton navigateur (localStorage). Rien n'est envoyé sur un serveur.</p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<div class="toast-wrap" id="toast-wrap"></div>
+<div class="modal-backdrop" id="modal-backdrop" hidden>
+  <div class="modal" id="modal">
+    <h3 id="modal-title"></h3>
+    <div id="modal-body"></div>
+    <div class="btn-row right">
+      <button class="btn btn-ghost" id="modal-cancel">Annuler</button>
+      <button class="btn btn-primary" id="modal-ok">OK</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/util.js"></script>
+<script src="js/store.js"></script>
+<script src="js/stats.js"></script>
+<script src="js/parsers.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/views/dashboard.js"></script>
+<script src="js/views/live.js"></script>
+<script src="js/views/backtests.js"></script>
+<script src="js/views/portfolio.js"></script>
+<script src="js/views/compare.js"></script>
+<script src="js/views/settings.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
